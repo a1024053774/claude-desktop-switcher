@@ -27,8 +27,14 @@ Reproduction: close Claude; save both valid profiles; use the app account select
 
 ` .venv/bin/python -m pytest tests/test_desktop_contract.py -q ` exercises the public CLI with temporary profiles: missing-session propagation, one-sided update, conflict rejection without writes, preservation of scheduled tasks, selective encrypted auth restore preserving unrelated settings, backup permissions, stale-preview rejection, losing-version backup, and input-dependent transcript preview.
 
-Four isolated mutants were rejected: sync no-op, skipped stale-preview check, empty preview, auth restore no-op. Mutants and their failed outputs remain under ignored `work/mutants/`; source implementation was not altered for this check. Earlier upstream-plus-desktop checkpoint: 107 tests passed; later desktop additions: 5 desktop tests passed.
+Four isolated mutants were rejected: sync no-op, skipped stale-preview check, empty preview, auth restore no-op. Mutants and their failed outputs remain under ignored `work/mutants/`; source implementation was not altered for this check. Final post-review suite: 112 tests passed. A fifth UTF-8 mutant was also rejected under an ASCII process locale.
 
 ## Remaining verification at this checkpoint
 
-Native initial-merge conflict decisions and final standalone build launch need completion. General account expiry, enterprise SSO, multiple organizations, crash/power loss during the multi-file sync, and compatibility with future Claude versions are not verified. Backups are written before live sync writes, but the entire multi-file sync is not an atomic filesystem transaction.
+The standalone bundle launched through the actual application UI; its real-account conflict preview and cancel path were verified. Distinct sentinel histories were displayed through the native chooser; choosing right and then left in separate runs selected the expected transcript reference and preserved the displaced metadata. Initial real-account merge selection remains pending user choice, so a completed native real-account switch after conflict resolution is INCOMPLETE. General account expiry, enterprise SSO, multiple organizations, crash/power loss during the multi-file sync, and compatibility with future Claude versions are not verified. Backups are written before live sync writes. Ordinary I/O errors now roll back completed writes; hard crash/power-loss atomicity remains unverified.
+
+## Independent review and fixes
+
+The independent auditor reviewed candidate 3a2642a8631f3defb93c727f28b765f8962522ee and returned INCOMPLETE, identifying stale JSONL previews and partial writes on I/O failure. Both counterexamples failed before the fixes (`work/review-counterexamples-red.txt`), then passed afterward (`work/review-fixes-green.txt`). The final suite is in `work/post-review-suite.txt`. No second independent audit was requested; these fixes were verified by focused regression tests.
+
+Native separate-history results: `work/native-preview-probe-v2/result.json` records right selection; `work/native-preview-probe-v3/result.json` records left selection. Both used generated session IDs and distinct sentinel text, without real account mutations. Reproduce using the native preview probe script and the matching choice.

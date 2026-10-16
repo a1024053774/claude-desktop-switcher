@@ -1,5 +1,5 @@
 """Three-way metadata synchronization. Transcript IDs and JSONL files are immutable here."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 import json
 import os
@@ -66,6 +66,8 @@ class SyncPlan:
     baseline: dict
     selected: dict
     conflicts: list
+    histories: dict = field(default_factory=dict)
+    projects: Path | None = None
 
 
 def plan_sync(left, right, state):
@@ -107,6 +109,10 @@ def apply_sync(plan, choices=None):
     now = json.loads(basefile.read_bytes()) if basefile.exists() else {}
     if now != plan.baseline:
         raise DesktopError('Sync baseline changed after preview. Refresh before applying.')
+    for name, history in plan.histories.items():
+        for side, record in [('left',plan.before_left[name]),('right',plan.before_right[name])]:
+            if transcript_preview(record,plan.projects)!=history[side]:
+                raise DesktopError('Conversation history changed after preview. Refresh before applying.')
     selected = dict(plan.selected)
     for name in plan.conflicts:
         selected[name] = (plan.before_left if choices[name]=='left' else plan.before_right)[name]
@@ -120,9 +126,25 @@ def apply_sync(plan, choices=None):
             atomic_write(backup/side/path.name, path.read_bytes())
     write_json(backup/'manifest.json', {'left':str(plan.left),'right':str(plan.right),
                                       'changes':[{'side':s,'name':p.name,'existed':p.exists()} for s,p,_ in changes]})
-    for _, path, value in changes:
-        write_json(path, value)
-    write_json(basefile, {'pair':[str(plan.left),str(plan.right)],'sessions':selected})
+    try:
+        for _, path, value in changes:
+            write_json(path, value)
+        write_json(basefile, {'pair':[str(plan.left),str(plan.right)],'sessions':selected})
+    except OSError as error:
+        # Restore displaced bytes, and remove only files created by this operation.
+        failures=[]
+        for side,path,_ in changes:
+            original=backup/side/path.name
+            try:
+                if original.exists():
+                    atomic_write(path,original.read_bytes())
+                elif path.exists():
+                    path.unlink()
+            except OSError as rollback_error:
+                failures.append(f'{path.name}: {rollback_error}')
+        if failures:
+            raise DesktopError(f'Sync failed; rollback incomplete. Recover from {backup}. '+ '; '.join(failures)) from error
+        raise DesktopError(f'Sync failed; original session files restored. Backup: {backup}') from error
     return {'status':'PASS','written':len(changes),'backup':str(backup)}
 
 
@@ -146,7 +168,7 @@ def transcript_preview(record, projects=None):
             if content:
                 turns.append({'role':row['type'],'timestamp':row.get('timestamp'),'text':str(content)[:6000]})
                 turns = turns[-6:]
-    return {'status':'found','path':str(path),'turns':turns}
+    return {'status':'found','path':str(path),'turns':turns,'mtimeNs':path.stat().st_mtime_ns,'size':path.stat().st_size}
 
 
 def conflict_report(plan, projects=None):
@@ -159,6 +181,8 @@ def conflict_report(plan, projects=None):
         if projects is not None:
             item['leftHistory']=transcript_preview(left, projects)
             item['rightHistory']=transcript_preview(right, projects)
+            plan.projects=Path(projects)
+            plan.histories[name]={'left':item['leftHistory'],'right':item['rightHistory']}
         result.append(item)
     return {'status':'CONFLICT' if result else 'READY','conflicts':result,
             'sessions':len(plan.selected)+len(plan.conflicts)}

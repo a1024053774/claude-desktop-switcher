@@ -123,3 +123,40 @@ def test_transcript_chinese_with_ascii_process_locale(tmp_path):
     result=subprocess.run([sys.executable,'-c',code,CID,str(tmp_path)],env=env,capture_output=True)
     assert result.returncode==0,result.stderr
     assert json.loads(result.stdout)["turns"][0]["text"]=="跨账号续聊成功"
+
+
+def test_changed_displayed_history_rejects_choice(tmp_path):
+    from claude_switcher.desktop_sessions import plan_sync, conflict_report, apply_sync, DesktopError
+    import pytest
+    left,right,state=[tmp_path/n for n in ('left','right','state')]
+    put(left,'left');put(right,'right')
+    projects=tmp_path/'projects';project=projects/'example';project.mkdir(parents=True)
+    transcript=project/(CID+'.jsonl')
+    transcript.write_text(json.dumps({'type':'user','message':{'content':'before preview'}})+'\n',encoding='utf-8')
+    plan=plan_sync(left,right,state)
+    conflict_report(plan,projects)
+    transcript.write_text(json.dumps({'type':'user','message':{'content':'after preview'}})+'\n',encoding='utf-8')
+    with pytest.raises(DesktopError,match='history changed'):
+        apply_sync(plan,{SID+'.json':'left'})
+    assert json.loads((right/(SID+'.json')).read_bytes())['title']=='right'
+
+
+def test_mid_write_failure_rolls_back_pair(tmp_path,monkeypatch):
+    from claude_switcher import desktop_sessions as sessions
+    import pytest
+    left,right,state=[tmp_path/n for n in ('left','right','state')]
+    right.mkdir();put(left,'one');put(left,'two','local_00000000-0000-4000-8000-000000000003')
+    plan=sessions.plan_sync(left,right,state)
+    original=sessions.write_json;calls=0
+    def fail_second_live(path,value):
+        nonlocal calls
+        if Path(path).parent==right:
+            calls+=1
+            if calls==2:raise OSError('injected full disk')
+        return original(path,value)
+    monkeypatch.setattr(sessions,'write_json',fail_second_live)
+    with pytest.raises((OSError,sessions.DesktopError)):
+        sessions.apply_sync(plan)
+    assert not list(right.glob('local_*.json'))
+    assert len(list(left.glob('local_*.json')))==2
+    assert not (state/'baseline.json').exists()

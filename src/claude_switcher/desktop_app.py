@@ -43,7 +43,7 @@ def info(title, message):
     rumps.alert(title=title,message=message)
 
 
-def preview_text(record, other):
+def preview_text(record, other, history):
     labels={'title':'标题','cwd':'工作目录','lastActivityAt':'最后活动','lastFocusedAt':'最后打开','isArchived':'已归档','permissionMode':'权限模式'}
     lines=[]
     for key,label in labels.items():
@@ -51,9 +51,8 @@ def preview_text(record, other):
         if key in ('lastActivityAt','lastFocusedAt') and isinstance(value,(int,float)):
             value=datetime.fromtimestamp(value/1000).astimezone().isoformat(timespec='seconds')
         lines.append(f'{label}：{value}')
-    history=transcript_preview(record)
-    lines.append('\n最近对话（最多 6 条） · '+history['status'])
-    for turn in history['turns']:
+    lines.append('\n最近对话（最新在前，最多 6 条） · '+{'found':'已找到','missing':'未找到正文','ambiguous':'存在多个正文文件'}[history['status']])
+    for turn in reversed(history['turns']):
         lines.append(f"\n{turn['role']} · {turn.get('timestamp') or ''}\n{turn['text']}")
     lines.append('\n其他差异字段')
     for key in sorted(record.keys()|other.keys()):
@@ -67,7 +66,7 @@ def preview_text(record, other):
     return '\n'.join(lines)
 
 
-def choose_conflict(name,left,right,left_label,right_label):
+def choose_conflict(name,left,right,left_label,right_label,left_history,right_history):
     alert=NSAlert.alloc().init()
     alert.setMessageText_('选择会话版本 · '+str(left.get('title') or name))
     shared=left['cliSessionId']==right['cliSessionId']
@@ -76,7 +75,7 @@ def choose_conflict(name,left,right,left_label,right_label):
     alert.addButtonWithTitle_('使用右侧')
     alert.addButtonWithTitle_('取消切号')
     view=NSView.alloc().initWithFrame_(((0,0),(960,520)))
-    for x,record,other,label in [(0,left,right,left_label),(490,right,left,right_label)]:
+    for x,record,other,label,history in [(0,left,right,left_label,left_history),(490,right,left,right_label,right_history)]:
         heading=NSTextField.labelWithString_(label)
         heading.setFrame_(((x,492),(470,25)))
         view.addSubview_(heading)
@@ -85,7 +84,7 @@ def choose_conflict(name,left,right,left_label,right_label):
         text=NSTextView.alloc().initWithFrame_(((0,0),(450,485)))
         text.setEditable_(False)
         text.setFont_(NSFont.systemFontOfSize_(12))
-        text.setString_(preview_text(record,other))
+        text.setString_(preview_text(record,other,history))
         text.setVerticallyResizable_(True)
         text.setHorizontallyResizable_(False)
         text.textContainer().setWidthTracksTextView_(True)
@@ -234,8 +233,10 @@ class DesktopSwitcherApp(ClaudeSwitcherApp):
             state=auth.STATE/'sync'/('__'.join(pair))
             plan=plan_sync(root/left['account']/left['org'],root/right['account']/right['org'],state)
             choices={}
-            for name in plan.conflicts:
-                choice=choose_conflict(name,plan.before_left[name],plan.before_right[name],left['label'],right['label'])
+            previews=conflict_report(plan,Path.home()/'.claude/projects')
+            for item in previews['conflicts']:
+                name=item['name']
+                choice=choose_conflict(name,item['left'],item['right'],left['label'],right['label'],item['leftHistory'],item['rightHistory'])
                 if choice is None:return
                 choices[name]=choice
             apply_sync(plan,choices)
