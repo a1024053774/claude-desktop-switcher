@@ -11,8 +11,8 @@ SID = 'local_00000000-0000-4000-8000-000000000001'
 CID = '00000000-0000-4000-8000-000000000002'
 
 
-def run(*args):
-    return subprocess.run([sys.executable, '-m', 'claude_switcher.desktop_cli', *map(str, args)], capture_output=True, text=True)
+def run(*args, env=None):
+    return subprocess.run([sys.executable, '-m', 'claude_switcher.desktop_cli', *map(str, args)], capture_output=True, text=True, env=env)
 
 
 def put(folder, title, sid=SID):
@@ -65,15 +65,20 @@ def test_auth_snapshot_restores_only_auth_and_preserves_settings(tmp_path):
         db.execute('create table cookies(host_key text, name text, value text, encrypted_value blob, path text, unique(host_key,name,path))')
         db.execute('insert into cookies values(?,?,?,?,?)',('.claude.ai','sessionKey','',b'encrypted-a','/'))
         db.execute('insert into cookies values(?,?,?,?,?)',('.claude.ai','theme','',b'dark','/'))
+    cli_claude=tmp_path/'.claude.json';cli_claude.write_text('{"sentinel":"keep-claude-cli"}')
+    cli_codex=tmp_path/'.codex/auth.json';cli_codex.parent.mkdir();cli_codex.write_text('{"sentinel":"keep-codex-cli"}')
+    before_cli=(cli_claude.read_bytes(),cli_codex.read_bytes())
+    isolated_home=dict(os.environ,HOME=str(tmp_path))
     org='00000000-0000-4000-8000-000000000004'
-    result=run('capture','--profile',profile,'--state',vault,'--label','Account A','--org',org)
+    result=run('capture','--profile',profile,'--state',vault,'--label','Account A','--org',org,env=isolated_home)
     assert result.returncode==0,result.stderr
     account=json.loads(result.stdout)['id']
     config.write_text(json.dumps({'lastKnownAccountUuid':'other','oauth:tokenCacheV2':'opaque-b','locale':'en'}))
     with sqlite3.connect(profile/'Cookies') as db:
         db.execute("update cookies set encrypted_value=? where name='sessionKey'",(b'encrypted-b',))
-    result=run('restore','--profile',profile,'--state',vault,'--account',account)
+    result=run('restore','--profile',profile,'--state',vault,'--account',account,env=isolated_home)
     assert result.returncode==0,result.stderr
+    assert (cli_claude.read_bytes(),cli_codex.read_bytes())==before_cli
     restored=json.loads(config.read_text())
     assert restored['locale']=='en'
     assert restored['oauth:tokenCacheV2']=='opaque-encrypted-a'
@@ -160,3 +165,56 @@ def test_mid_write_failure_rolls_back_pair(tmp_path,monkeypatch):
     assert not list(right.glob('local_*.json'))
     assert len(list(left.glob('local_*.json')))==2
     assert not (state/'baseline.json').exists()
+
+
+def test_process_probe_has_a_bounded_wait(monkeypatch):
+    from claude_switcher import desktop_auth
+    from types import SimpleNamespace
+    def check_run(*args, **kwargs):
+        assert 0 < kwargs.get('timeout',0) <= 5
+        return SimpleNamespace(returncode=1)
+    monkeypatch.setattr(desktop_auth.subprocess,'run',check_run)
+    assert desktop_auth.is_running() is False
+
+
+def test_desktop_launch_uses_nonblocking_workspace_api(monkeypatch):
+    from claude_switcher import desktop_app
+    callbacks=[]
+    class Workspace:
+        def openApplicationAtURL_configuration_completionHandler_(self,url,config,callback):
+            callbacks.append(callback)
+    class WorkspaceClass:
+        @staticmethod
+        def sharedWorkspace():return Workspace()
+    monkeypatch.setattr(desktop_app,'NSWorkspace',WorkspaceClass)
+    monkeypatch.setattr(desktop_app,'_on_main_thread',lambda action:action())
+    finished=[]
+    desktop_app.launch_claude(lambda error: finished.append(error))
+    assert finished==[]
+    callbacks[0](object(),None)
+    assert finished==[None]
+
+
+def test_launch_timeout_completes_once_and_ignores_late_os_callback(monkeypatch):
+    from claude_switcher import desktop_app
+    timers=[];callbacks=[];finished=[]
+    class Timer:
+        def __init__(self,callback,interval):
+            self.callback=callback;self.interval=interval;self.stopped=False;timers.append(self)
+        def start(self):pass
+        def stop(self):self.stopped=True
+    class Workspace:
+        def openApplicationAtURL_configuration_completionHandler_(self,url,config,callback):callbacks.append(callback)
+    class WorkspaceClass:
+        @staticmethod
+        def sharedWorkspace():return Workspace()
+    monkeypatch.setattr(desktop_app.rumps,'Timer',Timer)
+    monkeypatch.setattr(desktop_app,'NSWorkspace',WorkspaceClass)
+    monkeypatch.setattr(desktop_app,'_on_main_thread',lambda action:action())
+    desktop_app.launch_claude(finished.append)
+    assert len(timers)==1
+    assert 0<timers[0].interval<=30
+    timers[0].callback(timers[0])
+    assert len(finished)==1 and '超时' in finished[0]
+    callbacks[0](object(),None)
+    assert len(finished)==1 and timers[0].stopped

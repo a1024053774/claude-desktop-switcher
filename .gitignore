@@ -215,3 +215,7 @@ work/
 builds/
 dist-standalone/
 .venv-build/
+
+# Private build and runtime evidence
+evidence/local/
+releases/

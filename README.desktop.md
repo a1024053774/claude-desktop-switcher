@@ -1,6 +1,6 @@
 # Claude Desktop Switcher
 
-基于 [Symbioose/claude-account-switcher](https://github.com/Symbioose/claude-account-switcher) 开发的 macOS 本地版本，新增 Claude 桌面登录切换与 Code 会话同步。原项目说明保留在 `README.md`。
+基于 [Symbioose/claude-account-switcher](https://github.com/Symbioose/claude-account-switcher) 开发的 macOS 本地版本，新增 Claude 桌面登录切换与 Code 会话同步。原项目说明保留在 `docs/UPSTREAM_README.md`。
 
 ## 使用
 
@@ -52,4 +52,6 @@ CLI 可用 `python -m claude_switcher.desktop_cli --help` 查看。对真实 Cla
 
 目前仅验证 Claude 2.42304.0、当前 Mac 的两个个人账号。Claude 版本变化或 Cookie schema 变化时拒绝恢复旧快照，需重新登录并保存。登录过期、服务端撤销、企业 SSO 和多组织账号的完整流程尚未验证。多组织不自动猜测，需通过 CLI 明确指定组织。同步是切号时执行，不是实时同步或云端跨账号迁移。
 
-源自上游 commit `58175785d48c74d43d264cd75a1c094a6f2769ed`。上游 README 和项目元数据声明 MIT，但该提交未包含完整 LICENSE 文件；当前仅作为本地开发版本，公开分发前需核实上游版权与许可声明。
+源自上游 commit `58175785d48c74d43d264cd75a1c094a6f2769ed`。上游 README 和项目元数据声明 MIT，但该提交未包含完整 LICENSE 文件；本项目保留上游说明与历史，并在 `NOTICE` 中记录来源，在 `LICENSE` 中保留贡献者署名及 MIT 正文。
+
+当前发布为预览版：最终验证中，Claude 进程卡在启动读文件，原因尚未定位。切号器会在 20 秒后结束界面等待并提示手动打开，不自动重试。此前的登录恢复、历史显示和跨账号续聊有实际通过记录，但不能据此宣称本次完整启动已验收。

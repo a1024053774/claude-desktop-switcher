@@ -9,7 +9,7 @@ name=datetime.datetime.now().strftime('%Y%m%d-%H%M%S')
 work=root/'work'/('build-'+name)
 work.mkdir(parents=True)
 setup=(root/'setup.py').read_text(encoding='utf-8')
-for relative in ('src/claude_switcher/desktop_app.py','src/claude_switcher/resources'):
+for relative in ('src/claude_switcher/desktop_app.py','src/claude_switcher/resources','LICENSE','NOTICE'):
     setup=setup.replace(relative,str(root/relative))
 (work/'setup.py').write_text(setup,encoding='utf-8')
 dest=root/'builds'/name

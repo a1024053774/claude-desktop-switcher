@@ -1,180 +1,79 @@
-# Claude/Codex Account Switcher
+# Claude Desktop Switcher
 
-[![Downloads](https://img.shields.io/github/downloads/Symbioose/claude-account-switcher/total?style=flat-square&label=downloads)](https://github.com/Symbioose/claude-account-switcher/releases)
-[![Latest release](https://img.shields.io/github/v/release/Symbioose/claude-account-switcher?style=flat-square)](https://github.com/Symbioose/claude-account-switcher/releases/latest)
-[![macOS](https://img.shields.io/badge/macOS-12%2B-000?style=flat-square&logo=apple)](#requirements)
-[![Homebrew](https://img.shields.io/badge/Homebrew-cask-fbb040?style=flat-square&logo=homebrew)](#install)
+A native macOS menu-bar app for switching Claude desktop accounts while keeping local Code conversations available. Based on [Symbioose/claude-account-switcher](https://github.com/Symbioose/claude-account-switcher), with its Claude Code CLI and Codex CLI controls retained separately.
 
-Switch between multiple Claude Code and Codex CLI accounts from your macOS menu bar.
+[Download the latest release](https://github.com/a1024053774/claude-desktop-switcher/releases/latest) · [中文使用说明](README.desktop.md) · [Upstream attribution](NOTICE)
 
-Claude Switcher keeps separate account sessions for Claude Code and Codex CLI, shows live usage, and can automatically switch to another saved account when a provider reaches its limit.
+## Desktop switching
 
-![Claude Switcher screenshot](screenshot.png)
+- Save desktop logins on the same Mac and restore a saved account without repeating browser login each time.
+- Quit Claude, save the current login, merge Code session metadata, restore the target login, and reopen Claude.
+- Keep session IDs and local JSONL transcripts unchanged.
+- Merge one-sided metadata updates automatically. Preview both versions when both changed, including activity times, permissions, and recent conversation messages.
+- Back up displaced metadata, reject stale previews, and roll back ordinary sync write failures.
+- Keep desktop login state separate from CLI login state. CLI account import and CLI auto-switch are opt-in; desktop switching does not call CLI login or write CLI auth files.
 
-## Why use it?
+Desktop switching is user-triggered. Automatic desktop switching at a usage limit is not implemented. The upstream CLI auto-switch feature remains available in its own menu.
 
-AI coding CLIs are great until you need to jump between personal, work, team, or backup accounts. Without this app, switching usually means logging out, opening a browser, logging back in, and interrupting whatever you were doing in the terminal.
+## Preview release status
 
-Claude Switcher stores account backups in macOS Keychain and swaps the active CLI session in one click. Claude and Codex are handled independently, so the active Claude account never changes your active Codex account.
-
-## Features
-
-- **Claude Code account switching** - swap saved Claude Code sessions instantly
-- **Codex CLI account switching** - save and restore Codex `auth.json` sessions
-- **Provider-separated state** - same email can exist once for Claude and once for Codex
-- **Live usage in the menu bar** - Claude 5-hour/7-day windows and Codex primary/secondary windows
-- **Optional auto-switch** - per-provider failover when active usage reaches 100%
-- **First-launch import** - imports the currently logged-in Claude and Codex accounts when available
-- **macOS Keychain backups** - saved credentials are stored in Keychain, not plaintext config
-- **Standalone `.app` build** - no Python install required for normal users
+The first release is a prerelease. Native login restoration, local history display, and cross-account continuation were observed in the development run. In the final release run, the host Claude process stalled before opening a window; its file-open stall is unresolved. The switcher reports a launch timeout instead of waiting indefinitely. See the acceptance report for the precise evidence.
 
 ## Install
 
-### Homebrew
+Download the Apple Silicon ZIP from Releases, unzip it, and move **Claude Desktop Switcher.app** to `~/Applications` or `/Applications`. The standalone app includes Python; no Python installation is required to run it.
 
-```bash
-brew install --cask Symbioose/tap/claude-switcher
+The current build is ad-hoc signed, not Developer ID signed or notarized. If macOS blocks the downloaded app, use the normal **System Settings → Privacy & Security → Open Anyway** flow after checking the source. The app does not change macOS security settings.
+
+Requires Claude Desktop at `/Applications/Claude.app`. The release is tested on one Apple Silicon Mac with Claude **2.42304.0**. Intel binaries and broad macOS-version compatibility have not been validated.
+
+## First run
+
+1. Sign in to Claude Desktop and create at least one Code conversation.
+2. Open this app and choose **保存当前账号** (Save current account).
+3. Choose **添加账号** (Add account). The app saves the current login and opens a local sign-in state without sending a server logout request.
+4. Sign in to the next account, create a Code conversation, and save that account too.
+5. Select an account to switch. Finish active **desktop** tasks before switching. CLI switching remains a separate action.
+
+Expired or revoked logins must be saved again after manual sign-in. Never upload your saved account files to a repository or issue.
+
+## Storage and boundaries
+
+Private desktop state is stored in `~/Library/Application Support/Claude Desktop Switcher/` with 0700 directories and 0600 files. Cookies and OAuth cache payloads stay encrypted in their existing macOS/Claude format. This is a same-Mac feature; snapshots are not portable credentials for another machine.
+
+Only `local_*.json` in the selected account/organization directories is synchronized. JSONL transcripts are read for preview but not written. Scheduled tasks are excluded. Deletions do not propagate. Hard crashes or power loss during a multi-file operation are not covered by the ordinary write-error rollback.
+
+Multi-organization enrollment requires explicit CLI selection with `--org`. Enterprise SSO and future Claude storage formats are unverified. Saved profiles are rejected when the Claude version or cookie schema changes. No external service or telemetry is added by the desktop switching feature.
+
+## Development
+
+```sh
+uv sync --extra dev
+uv run python -m claude_switcher.desktop_app
+uv run pytest tests -q
 ```
 
-Then launch **Claude Switcher** from Spotlight or `/Applications`.
+Build using a framework Python compatible with py2app. The build script creates a fresh output directory and retains build logs.
 
-### GitHub release
-
-1. Open the [latest release](https://github.com/Symbioose/claude-account-switcher/releases/latest)
-2. Download `Claude-Switcher-vX.Y.Z.zip`
-3. Unzip it and drag **Claude Switcher.app** to `/Applications`
-4. Launch it. The app appears as a menu bar icon.
-
-On first launch, macOS may block the app because it is not signed. Open **System Settings -> Privacy & Security** and click **Open Anyway**.
-
-## Usage
-
-Open the menu bar icon to:
-
-- click any Claude or Codex account to make it active
-- add a Claude account with `claude auth login`
-- add a Codex account with a visible Terminal-based `codex login` flow
-- refresh live usage manually
-- enable or disable auto-switch separately for Claude and Codex
-- remove saved inactive accounts from Keychain
-
-After switching Claude, verify from any terminal:
-
-```bash
-claude auth status
+```sh
+uv venv --python /opt/homebrew/bin/python3.11 .venv-build
+uv pip install --python .venv-build/bin/python -e '.[dev]'
+.venv-build/bin/python scripts/build_desktop.py
 ```
 
-After switching Codex, verify with:
+Desktop CLI operations: `python -m claude_switcher.desktop_cli --help`. `restore` changes desktop login only; the native account selector runs login restoration and session synchronization together.
 
-```bash
-codex login status
+To exercise the native conflict chooser with independent temporary histories:
+
+```sh
+python scripts/verify_native_preview.py --expected left
+python scripts/verify_native_preview.py --expected right
 ```
 
-## How it works
+Each run saves a result under ignored `work/native-preview/`. Choose the requested side in the visible window. The probe never touches your real Claude accounts.
 
-Claude Code stores OAuth credentials in macOS Keychain under `Claude Code-credentials` and account metadata in `~/.claude.json`. Claude Switcher backs up each saved Claude account under `claude-switcher:{email}`, then restores the selected backup into Claude Code's active credential slot and updates `~/.claude.json`.
-
-Codex CLI stores ChatGPT authentication in `~/.codex/auth.json` when `cli_auth_credentials_store = "file"` is used. Claude Switcher backs up each saved Codex session under `codex-switcher:{email}` and restores the selected session back to `~/.codex/auth.json` with `0600` permissions.
-
-Auto-switch is disabled by default. When enabled, usage refreshes in the background and the app switches only within the same provider. A full Claude account switches to another Claude account; a full Codex account switches to another Codex account.
-
-### Architecture
-
-```text
-macOS Keychain
-├── Claude Code-credentials       active Claude token
-├── claude-switcher:user1@...     saved Claude account
-├── claude-switcher:user2@...     saved Claude account
-├── codex-switcher:user1@...      saved Codex auth.json
-└── codex-switcher:user2@...      saved Codex auth.json
-
-~/.claude.json
-└── oauthAccount                  swapped on Claude account switch
-
-~/.codex/auth.json
-└── tokens                        swapped on Codex account switch
-
-~/.config/claude-switcher/accounts.json
-└── provider, email, plan, active state, settings
-```
-
-## Codex setup note
-
-Codex keyring storage is detected but not switched in this release. When adding a Codex account, the app opens Terminal and runs Codex login with file-mode credentials. You can also configure file mode explicitly:
-
-```toml
-# ~/.codex/config.toml
-cli_auth_credentials_store = "file"
-```
-
-Then run:
-
-```bash
-codex login
-```
-
-If a saved Codex session expires because its refresh token was already rotated, the app refuses to restore that stale session and shows **Login required** for usage. Add that Codex account again to refresh the saved Keychain backup.
-
-## Security
-
-- Saved account backups are stored in macOS Keychain
-- The app config stores metadata only and is written with `0600` permissions
-- The config directory is written with `0700` permissions
-- Email validation prevents Keychain service-name injection
-- Subprocess calls do not use `shell=True`
-- Network usage checks run with short timeouts in background workers
-- Keychain reads/writes use short timeouts so the menu bar UI does not hang indefinitely
-
-## Requirements
-
-- macOS 12 or later
-- Claude Code CLI for Claude account switching
-- Codex CLI for Codex account switching
-- Codex file-mode credentials for Codex switching in this version
-
-## Build from source
-
-```bash
-git clone https://github.com/Symbioose/claude-account-switcher.git
-cd claude-account-switcher
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e ".[dev]"
-```
-
-Run directly:
-
-```bash
-claude-switcher
-```
-
-Build the standalone app:
-
-```bash
-bash build_app.sh
-# Output: dist/Claude Switcher.app
-```
-
-Run tests:
-
-```bash
-pytest tests/ -q
-```
-
-## Release artifact
-
-The Homebrew cask expects release assets named:
-
-```text
-Claude-Switcher-vX.Y.Z.zip
-```
-
-The app bundle inside the zip must be:
-
-```text
-Claude Switcher.app
-```
+See [acceptance evidence](evidence/acceptance.md) for tested behavior and explicit limits. See [the original README](docs/UPSTREAM_README.md) for inherited CLI features.
 
 ## License
 
-MIT
+MIT; see [LICENSE](LICENSE) and [NOTICE](NOTICE). This is an independent community project.

@@ -20,9 +20,9 @@ OPTIONS = {
     "plist": {
         "CFBundleName": "Claude Desktop Switcher",
         "CFBundleDisplayName": "Claude Desktop Switcher",
-        "CFBundleIdentifier": "local.luckye.claude-desktop-switcher",
-        "CFBundleVersion": "0.5.0",
-        "CFBundleShortVersionString": "0.5.0",
+        "CFBundleIdentifier": "io.github.a1024053774.claude-desktop-switcher",
+        "CFBundleVersion": "0.5.1",
+        "CFBundleShortVersionString": "0.5.1",
         "LSUIElement": True,
         "LSMinimumSystemVersion": "12.0",
     },
@@ -30,7 +30,7 @@ OPTIONS = {
     "packages": ["claude_switcher", "rumps"],
     "includes": ["objc", "Foundation", "AppKit"],
     "excludes": ["pytest", "_pytest", "pygments", "iniconfig", "pluggy", "setuptools.tests"],
-    "resources": ["src/claude_switcher/resources"],
+    "resources": ["src/claude_switcher/resources", "LICENSE", "NOTICE"],
 }
 
 setup(

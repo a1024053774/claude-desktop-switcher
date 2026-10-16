@@ -1,0 +1,12 @@
+Claude Desktop Switcher is derived from Symbioose/claude-account-switcher.
+Upstream: https://github.com/Symbioose/claude-account-switcher
+Base revision: 58175785d48c74d43d264cd75a1c094a6f2769ed
+Original author: Emile Jouannet (Symbioose), with upstream contributors.
+
+The upstream README and pyproject.toml declare the MIT license. That base
+revision does not contain a standalone LICENSE file. The original README
+is retained in docs/UPSTREAM_README.md; original authorship and history
+remain attributed to the upstream project. The MIT text is included here.
+
+Claude and Codex are trademarks of their respective owners. This is an
+independent community project, not an official Anthropic or OpenAI product.

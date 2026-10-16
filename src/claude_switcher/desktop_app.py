@@ -10,10 +10,10 @@ from datetime import datetime
 import rumps
 from AppKit import (NSAlert, NSApplication, NSRunningApplication, NSScrollView, NSTextView,
                     NSView, NSTextField, NSFont, NSWorkspace, NSWindow, NSButton,
-                    NSWindowStyleMaskTitled, NSWindowStyleMaskClosable, NSWindowStyleMaskMiniaturizable, NSBackingStoreBuffered)
+                    NSWorkspaceOpenConfiguration, NSWindowStyleMaskTitled, NSWindowStyleMaskClosable, NSWindowStyleMaskMiniaturizable, NSBackingStoreBuffered)
 from Foundation import NSURL, NSObject
 
-from claude_switcher.app import ClaudeSwitcherApp
+from claude_switcher.app import ClaudeSwitcherApp, _on_main_thread
 from claude_switcher import desktop_auth as auth
 from claude_switcher.desktop_sessions import (DesktopError, plan_sync, apply_sync,
                                               conflict_report, transcript_preview)
@@ -22,8 +22,25 @@ from claude_switcher.desktop_sessions import (DesktopError, plan_sync, apply_syn
 BUNDLE = 'com.anthropic.claudefordesktop'
 
 
-def launch_claude():
-    NSWorkspace.sharedWorkspace().openURL_(NSURL.fileURLWithPath_('/Applications/Claude.app'))
+def launch_claude(on_complete):
+    # LaunchServices can leave its completion pending while Claude blocks on disk I/O.
+    # End the UI wait without retrying, killing Claude, or changing the restored login.
+    completed=False
+    def finish(message):
+        nonlocal completed
+        if completed:return
+        completed=True
+        timer.stop()
+        on_complete(message)
+    timer=rumps.Timer(lambda _:finish('启动等待超时。登录状态已保留，请手动打开 Claude；不会自动重试。'),20)
+    timer.start()
+    configuration=NSWorkspaceOpenConfiguration.configuration()
+    configuration.setActivates_(True)
+    def launched(application,error):
+        message=str(error.localizedDescription()) if error is not None else None
+        _on_main_thread(lambda:finish(message))
+    NSWorkspace.sharedWorkspace().openApplicationAtURL_configuration_completionHandler_(
+        NSURL.fileURLWithPath_('/Applications/Claude.app'),configuration,launched)
 
 
 def quit_claude():
@@ -141,10 +158,10 @@ class DesktopSwitcherApp(ClaudeSwitcherApp):
             view.addSubview_(field)
         def button(text,x,y,action,tag=0,width=130):
             b=NSButton.alloc().initWithFrame_(((x,y),(width,32)))
-            b.setTitle_(text);b.setBezelStyle_(1);b.setTarget_(controller);b.setAction_(action);b.setTag_(tag);view.addSubview_(b)
+            b.setTitle_(text);b.setEnabled_(not self.desktop_busy);b.setBezelStyle_(1);b.setTarget_(controller);b.setAction_(action);b.setTag_(tag);view.addSubview_(b)
         label('桌面账号与对话',30,height-75,size=24)
-        label('切换时自动同步本机 Code 对话。请先结束 Claude 中正在运行的任务。',30,height-120)
-        current=auth.config(auth.PROFILE).get('lastKnownAccountUuid')
+        label('正在处理桌面账号，请稍候…' if self.desktop_busy else '切换时同步本机 Code 对话。请先结束桌面端正在运行的任务。CLI 登录独立管理。',30,height-120)
+        current=auth.config(auth.PROFILE).get('lastKnownAccountUuid') if (auth.PROFILE/'config.json').exists() else None
         for index,account in enumerate(controller.accounts):
             y=height-180-index*65
             label(account['label']+(' · 当前账号' if account['account']==current else ''),30,y+5,width=380,size=16)
@@ -169,7 +186,7 @@ class DesktopSwitcherApp(ClaudeSwitcherApp):
         section.add(rumps.separator)
         try:
             saved=auth.profiles()
-            current=auth.config(auth.PROFILE).get('lastKnownAccountUuid')
+            current=auth.config(auth.PROFILE).get('lastKnownAccountUuid') if (auth.PROFILE/'config.json').exists() else None
             for account in saved:
                 item=rumps.MenuItem(('● ' if account['account']==current else '○ ')+account['label'],callback=self._desktop_switch)
                 item.profile_id=account['id']
@@ -252,9 +269,15 @@ class DesktopSwitcherApp(ClaudeSwitcherApp):
         except (DesktopError,OSError,ValueError,KeyError,sqlite3.Error) as error:
             info('操作未完成',str(error))
         finally:
-            launch_claude()
-            self.desktop_busy=False
-            self._rebuild_menu()
+            def launched(error):
+                def finish():
+                    self.desktop_busy=False
+                    self._rebuild_menu()
+                    self._show_accounts(None)
+                    if error is not None:
+                        info('Claude 启动未确认',error)
+                _on_main_thread(finish)
+            launch_claude(launched)
 
 
 def main():

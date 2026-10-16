@@ -19,7 +19,10 @@ AUTH_WHERE = "host_key in ('claude.ai','.claude.ai') and (name like 'sessionKey%
 
 
 def is_running():
-    r=subprocess.run(['pgrep','-f','^/Applications/Claude.app/Contents/MacOS/Claude'],capture_output=True)
+    try:
+        r=subprocess.run(['pgrep','-f','^/Applications/Claude.app/Contents/MacOS/Claude'],capture_output=True,timeout=3)
+    except subprocess.TimeoutExpired as error:
+        raise DesktopError('Desktop process check timed out; no account files were changed.') from error
     if r.returncode not in (0,1):
         raise DesktopError('Cannot determine whether Claude is running.')
     return r.returncode==0

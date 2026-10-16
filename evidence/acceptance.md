@@ -38,3 +38,15 @@ The standalone bundle launched through the actual application UI; its real-accou
 The independent auditor reviewed candidate 3a2642a8631f3defb93c727f28b765f8962522ee and returned INCOMPLETE, identifying stale JSONL previews and partial writes on I/O failure. Both counterexamples failed before the fixes (`work/review-counterexamples-red.txt`), then passed afterward (`work/review-fixes-green.txt`). The final suite is in `work/post-review-suite.txt`. No second independent audit was requested; these fixes were verified by focused regression tests.
 
 Native separate-history results: `work/native-preview-probe-v2/result.json` records right selection; `work/native-preview-probe-v3/result.json` records left selection. Both used generated session IDs and distinct sentinel text, without real account mutations. Reproduce using the native preview probe script and the matching choice.
+
+## v0.5.1 preview release checkpoint
+
+The user authorized desktop switching and public publication, while explicitly forbidding CLI switching during active CLI work. No CLI login/switch action was invoked; the switcher's isolated CLI account configuration was absent. The desktop auth fixture now also verifies that independent Claude CLI and Codex CLI sentinel files remain byte-for-byte unchanged.
+
+Using the actual native account selector, the initial real-account conflicts were resolved: the existing `acceptEdits` metadata was selected for the permission-mode conflict, and the newer metadata was selected for the short continuation conversation. The app merged both directories to 78 local sessions and restored the target desktop identity. Displaced versions remain in the private backup store.
+
+On this machine, Claude itself remained blocked during startup in a synchronous file-open call before a window appeared (sample recorded locally). This was observed before and after desktop auth restoration. The cause of that file-open stall is unresolved. The preview release does not claim a successful final Claude-window/reply check for this run. Earlier real cross-account continuation evidence remains valid for its recorded run.
+
+The switcher now uses the asynchronous LaunchServices API and ends its UI wait after 20 seconds if no completion arrives. A late OS callback cannot complete the operation a second time. It neither retries launch nor kills the target automatically. New regression signals failed before these changes and passed afterward. The release is marked as a prerelease, not as a fully validated stable release.
+
+Real CLI auth file metadata was observed, not credential contents: Codex auth metadata stayed unchanged; Claude CLI configuration changed during concurrent user CLI work. That metadata check alone cannot attribute the change or prove credential identity. It is not reported as proof that the CLI configuration was unchanged.

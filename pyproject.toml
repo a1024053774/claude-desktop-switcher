@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "claude-desktop-switcher"
-version = "0.5.0"
-description = "macOS menu bar app to switch between Claude Code and Codex CLI accounts instantly"
+version = "0.5.1"
+description = "Switch Claude desktop accounts and preserve local Code conversations on macOS"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
@@ -28,7 +28,7 @@ dev = [
 ]
 
 [project.urls]
-Repository = "https://github.com/Symbioose/claude-account-switcher"
+Repository = "https://github.com/a1024053774/claude-desktop-switcher"
 
 [project.scripts]
 claude-desktop-switcher = "claude_switcher.desktop_app:main"
