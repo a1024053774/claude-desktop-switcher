@@ -11,7 +11,7 @@ import rumps
 from AppKit import (NSAlert, NSApplication, NSRunningApplication, NSScrollView, NSTextView,
                     NSView, NSTextField, NSFont, NSWorkspace, NSWindow, NSButton,
                     NSWorkspaceOpenConfiguration, NSWindowStyleMaskTitled, NSWindowStyleMaskClosable, NSWindowStyleMaskMiniaturizable, NSBackingStoreBuffered)
-from Foundation import NSURL, NSObject
+from Foundation import NSURL, NSObject, NSTimer
 
 from claude_switcher.app import ClaudeSwitcherApp, _on_main_thread
 from claude_switcher import desktop_auth as auth
@@ -30,10 +30,10 @@ def launch_claude(on_complete):
         nonlocal completed
         if completed:return
         completed=True
-        timer.stop()
+        timer.invalidate()
         on_complete(message)
-    timer=rumps.Timer(lambda _:finish('启动等待超时。登录状态已保留，请手动打开 Claude；不会自动重试。'),20)
-    timer.start()
+    timer=NSTimer.scheduledTimerWithTimeInterval_repeats_block_(
+        20,False,lambda _:finish('启动等待超时。登录状态已保留，请手动打开 Claude；不会自动重试。'))
     configuration=NSWorkspaceOpenConfiguration.configuration()
     configuration.setActivates_(True)
     def launched(application,error):

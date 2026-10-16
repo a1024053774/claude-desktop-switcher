@@ -201,20 +201,44 @@ def test_launch_timeout_completes_once_and_ignores_late_os_callback(monkeypatch)
     class Timer:
         def __init__(self,callback,interval):
             self.callback=callback;self.interval=interval;self.stopped=False;timers.append(self)
-        def start(self):pass
-        def stop(self):self.stopped=True
+        def invalidate(self):self.stopped=True
     class Workspace:
         def openApplicationAtURL_configuration_completionHandler_(self,url,config,callback):callbacks.append(callback)
     class WorkspaceClass:
         @staticmethod
         def sharedWorkspace():return Workspace()
-    monkeypatch.setattr(desktop_app.rumps,'Timer',Timer)
+    class TimerClass:
+        @staticmethod
+        def scheduledTimerWithTimeInterval_repeats_block_(interval,repeats,callback):
+            assert repeats is False
+            return Timer(callback,interval)
+    monkeypatch.setattr(desktop_app,'NSTimer',TimerClass)
     monkeypatch.setattr(desktop_app,'NSWorkspace',WorkspaceClass)
     monkeypatch.setattr(desktop_app,'_on_main_thread',lambda action:action())
     desktop_app.launch_claude(finished.append)
     assert len(timers)==1
-    assert 0<timers[0].interval<=30
+    assert timers[0].interval==20
     timers[0].callback(timers[0])
     assert len(finished)==1 and '超时' in finished[0]
     callbacks[0](object(),None)
     assert len(finished)==1 and timers[0].stopped
+
+
+def test_real_native_timer_does_not_fire_immediately(monkeypatch):
+    from claude_switcher import desktop_app
+    from Foundation import NSRunLoop,NSDate
+    callbacks=[];finished=[]
+    class Workspace:
+        def openApplicationAtURL_configuration_completionHandler_(self,url,config,callback):callbacks.append(callback)
+    class WorkspaceClass:
+        @staticmethod
+        def sharedWorkspace():return Workspace()
+    monkeypatch.setattr(desktop_app,'NSWorkspace',WorkspaceClass)
+    monkeypatch.setattr(desktop_app,'_on_main_thread',lambda action:action())
+    desktop_app.launch_claude(finished.append)
+    try:
+        NSRunLoop.currentRunLoop().runUntilDate_(NSDate.dateWithTimeIntervalSinceNow_(0.1))
+        assert finished==[]
+    finally:
+        callbacks[0](object(),None)
+    assert finished==[None]
