@@ -1,0 +1,125 @@
+"""Public CLI contract: no personal profiles or network calls."""
+import json
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+
+
+SID = 'local_00000000-0000-4000-8000-000000000001'
+CID = '00000000-0000-4000-8000-000000000002'
+
+
+def run(*args):
+    return subprocess.run([sys.executable, '-m', 'claude_switcher.desktop_cli', *map(str, args)], capture_output=True, text=True)
+
+
+def put(folder, title, sid=SID):
+    folder.mkdir(parents=True, exist_ok=True)
+    value = dict(sessionId=sid, cliSessionId=CID, title=title, cwd='/tmp/example', lastActivityAt=123)
+    (folder / (sid + '.json')).write_text(json.dumps(value))
+    return value
+
+
+def test_sync_public_cli(tmp_path):
+    left, right, state = [tmp_path / name for name in ('left', 'right', 'state')]
+    right.mkdir()
+    original = put(left, 'original')
+    (left / 'scheduled-tasks.json').write_text('{"must":"stay local"}')
+    args = ('sync', '--left', left, '--right', right, '--state', state)
+    first = run(*args, '--apply')
+    assert first.returncode == 0, first.stderr
+    assert json.loads((right / (SID+'.json')).read_text()) == original
+    assert not (right/'scheduled-tasks.json').exists()
+    put(right, 'continued on right')
+    assert run(*args, '--apply').returncode == 0
+    assert json.loads((left/(SID+'.json')).read_text())['title'] == 'continued on right'
+    put(left, 'left edit'); put(right, 'right edit')
+    conflict = run(*args, '--apply')
+    assert conflict.returncode == 2
+    report = json.loads(conflict.stdout)
+    assert report['conflicts'][0]['sameTranscript'] is True
+    assert report['conflicts'][0]['left']['title'] == 'left edit'
+    assert report['conflicts'][0]['right']['title'] == 'right edit'
+    assert json.loads((left/(SID+'.json')).read_text())['title'] == 'left edit'
+    assert json.loads((right/(SID+'.json')).read_text())['title'] == 'right edit'
+    # CLI deliberately cannot silently resolve a preview: native UI owns that decision.
+    assert list((state/'backups').rglob(SID+'.json'))
+
+
+def test_invalid_session_fails_before_any_copy(tmp_path):
+    left, right, state = [tmp_path / n for n in ('left','right','state')]
+    right.mkdir(); put(left, 'valid')
+    (left/'local_invalid.json').write_text('{bad')
+    result = run('sync','--left',left,'--right',right,'--state',state,'--apply')
+    assert result.returncode != 0
+    assert not list(right.iterdir())
+
+
+def test_auth_snapshot_restores_only_auth_and_preserves_settings(tmp_path):
+    profile=tmp_path/'Claude'; profile.mkdir(); vault=tmp_path/'vault'
+    config=profile/'config.json'
+    config.write_text(json.dumps({'lastKnownAccountUuid':'00000000-0000-4000-8000-000000000003', 'oauth:tokenCacheV2':'opaque-encrypted-a','locale':'zh'}))
+    with sqlite3.connect(profile/'Cookies') as db:
+        db.execute('create table cookies(host_key text, name text, value text, encrypted_value blob, path text, unique(host_key,name,path))')
+        db.execute('insert into cookies values(?,?,?,?,?)',('.claude.ai','sessionKey','',b'encrypted-a','/'))
+        db.execute('insert into cookies values(?,?,?,?,?)',('.claude.ai','theme','',b'dark','/'))
+    org='00000000-0000-4000-8000-000000000004'
+    result=run('capture','--profile',profile,'--state',vault,'--label','Account A','--org',org)
+    assert result.returncode==0,result.stderr
+    account=json.loads(result.stdout)['id']
+    config.write_text(json.dumps({'lastKnownAccountUuid':'other','oauth:tokenCacheV2':'opaque-b','locale':'en'}))
+    with sqlite3.connect(profile/'Cookies') as db:
+        db.execute("update cookies set encrypted_value=? where name='sessionKey'",(b'encrypted-b',))
+    result=run('restore','--profile',profile,'--state',vault,'--account',account)
+    assert result.returncode==0,result.stderr
+    restored=json.loads(config.read_text())
+    assert restored['locale']=='en'
+    assert restored['oauth:tokenCacheV2']=='opaque-encrypted-a'
+    with sqlite3.connect(profile/'Cookies') as db:
+        assert db.execute("select encrypted_value from cookies where name='sessionKey'").fetchone()[0]==b'encrypted-a'
+        assert db.execute("select encrypted_value from cookies where name='theme'").fetchone()[0]==b'dark'
+    assert oct((vault/'profiles'/f'{account}.json').stat().st_mode & 0o777)=='0o600'
+
+
+def test_preview_decision_stale_and_preserves_losing_version(tmp_path):
+    # Isolated failure modes: stale preview, unresolved decision, lost loser, changed IDs.
+    from claude_switcher.desktop_sessions import plan_sync, apply_sync, DesktopError
+    import pytest
+    left,right,state=[tmp_path/n for n in ('left','right','state')]
+    a=put(left,'left title');b=put(right,'right title')
+    plan=plan_sync(left,right,state)
+    with pytest.raises(DesktopError,match='Unresolved'):
+        apply_sync(plan)
+    put(right,'changed while preview open')
+    with pytest.raises(DesktopError,match='changed after preview'):
+        apply_sync(plan,{SID+'.json':'left'})
+    plan=plan_sync(left,right,state)
+    result=apply_sync(plan,{SID+'.json':'left'})
+    assert json.loads((right/(SID+'.json')).read_text())==a
+    losing=Path(result['backup'])/'right'/(SID+'.json')
+    assert json.loads(losing.read_text())['title']=='changed while preview open'
+    assert json.loads((right/(SID+'.json')).read_text())['cliSessionId']==CID
+
+
+def test_transcript_preview_uses_input_not_fixed_output(tmp_path):
+    from claude_switcher.desktop_sessions import transcript_preview
+    import uuid
+    first,second=str(uuid.uuid4()),str(uuid.uuid4())
+    project=tmp_path/'project';project.mkdir()
+    for cid,word in ((first,'sentinel alpha'),(second,'unseen beta')):
+        (project/(cid+'.jsonl')).write_text(json.dumps({'type':'user','message':{'content':word}})+'\n')
+    assert transcript_preview({'cliSessionId':first},tmp_path)['turns'][0]['text']=='sentinel alpha'
+    assert transcript_preview({'cliSessionId':second},tmp_path)['turns'][0]['text']=='unseen beta'
+    assert transcript_preview({'cliSessionId':str(uuid.uuid4())},tmp_path)['status']=='missing'
+
+
+def test_transcript_chinese_with_ascii_process_locale(tmp_path):
+    project=tmp_path/'project';project.mkdir()
+    (project/(CID+'.jsonl')).write_bytes((json.dumps({'type':'assistant','message':{'content':'跨账号续聊成功'}},ensure_ascii=False)+'\n').encode('utf-8'))
+    code='from claude_switcher.desktop_sessions import transcript_preview; import json,sys; print(json.dumps(transcript_preview({"cliSessionId":sys.argv[1]},sys.argv[2])))'
+    env=dict(os.environ,LC_ALL='C',LC_CTYPE='C',PYTHONUTF8='0',PYTHONCOERCECLOCALE='0')
+    result=subprocess.run([sys.executable,'-c',code,CID,str(tmp_path)],env=env,capture_output=True)
+    assert result.returncode==0,result.stderr
+    assert json.loads(result.stdout)["turns"][0]["text"]=="跨账号续聊成功"

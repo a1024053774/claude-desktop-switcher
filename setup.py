@@ -12,17 +12,17 @@ from setuptools import setup
 
 # py2app conflicts with pyproject.toml's install_requires,
 # so we keep this file minimal and self-contained.
-APP = ["src/claude_switcher/app.py"]
+APP = ["src/claude_switcher/desktop_app.py"]
 
 OPTIONS = {
     "argv_emulation": False,
     # LSUIElement=True = menu bar app only (no Dock icon, no Cmd+Tab entry)
     "plist": {
-        "CFBundleName": "Claude Switcher",
-        "CFBundleDisplayName": "Claude Switcher",
-        "CFBundleIdentifier": "com.emilejouannet.claude-switcher",
-        "CFBundleVersion": "0.4.3",
-        "CFBundleShortVersionString": "0.4.3",
+        "CFBundleName": "Claude Desktop Switcher",
+        "CFBundleDisplayName": "Claude Desktop Switcher",
+        "CFBundleIdentifier": "local.luckye.claude-desktop-switcher",
+        "CFBundleVersion": "0.5.0",
+        "CFBundleShortVersionString": "0.5.0",
         "LSUIElement": True,
         "LSMinimumSystemVersion": "12.0",
     },
@@ -35,6 +35,6 @@ OPTIONS = {
 
 setup(
     app=APP,
-    name="Claude Switcher",
+    name="Claude Desktop Switcher",
     options={"py2app": OPTIONS},
 )
