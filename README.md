@@ -2,7 +2,7 @@
 
 A native macOS menu-bar app for switching Claude desktop accounts while keeping local Code conversations available. Based on [Symbioose/claude-account-switcher](https://github.com/Symbioose/claude-account-switcher), with its Claude Code CLI and Codex CLI controls retained separately.
 
-[Download the latest release](https://github.com/a1024053774/claude-desktop-switcher/releases/latest) · [中文使用说明](README.desktop.md) · [Upstream attribution](NOTICE)
+[Download v0.5.1 (preview)](https://github.com/a1024053774/claude-desktop-switcher/releases/tag/v0.5.1) · [中文使用说明](README.desktop.md) · [Upstream attribution](NOTICE)
 
 ## Desktop switching
 
@@ -17,7 +17,7 @@ Desktop switching is user-triggered. Automatic desktop switching at a usage limi
 
 ## Preview release status
 
-The first release is a prerelease. Native login restoration, local history display, and cross-account continuation were observed in the development run. In the final release run, the host Claude process stalled before opening a window; its file-open stall is unresolved. The switcher reports a launch timeout instead of waiting indefinitely. See the acceptance report for the precise evidence.
+The first release is a prerelease. The final standalone build completed a real desktop account switch and displayed the migrated conversation history. Earlier cross-account continuation also passed. A transient host Claude startup file-open stall occurred during development and later recovered; its cause is unknown. A delayed one-shot launch deadline prevents the switcher from waiting indefinitely if it recurs. See the acceptance report for the precise evidence and limits.
 
 ## Install
 

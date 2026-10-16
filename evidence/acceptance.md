@@ -50,3 +50,13 @@ On this machine, Claude itself remained blocked during startup in a synchronous 
 The switcher now uses the asynchronous LaunchServices API and ends its UI wait after 20 seconds if no completion arrives. A late OS callback cannot complete the operation a second time. It neither retries launch nor kills the target automatically. New regression signals failed before these changes and passed afterward. The release is marked as a prerelease, not as a fully validated stable release.
 
 Real CLI auth file metadata was observed, not credential contents: Codex auth metadata stayed unchanged; Claude CLI configuration changed during concurrent user CLI work. That metadata check alone cannot attribute the change or prove credential identity. It is not reported as proof that the CLI configuration was unchanged.
+
+## Final standalone verification
+
+After the user confirmed Claude was running normally, the final standalone binary completed the native account-selector flow: Claude quit, the target desktop login was restored, Claude restarted normally, and its actual UI displayed the target account plus migrated historical messages. The earlier continuation-test reply was visible after this final switch. No new model message was sent in this run, and no CLI account-switch action was invoked.
+
+The CLI account and organization identity remained unchanged across an earlier desktop return switch, while the desktop identity differed from the CLI identity. Both real desktop session directories contained 78 local sessions after the initial merge. The public auth fixture also preserved independent CLI sentinel files.
+
+Independent release review rejected candidate 802633d because rumps fires its first timer callback immediately. A real Foundation run-loop probe reproduced the premature timeout within 100 ms. The corrected candidate uses a native delayed one-shot NSTimer; that same probe and the full 116-test suite passed. No second audit was requested after the correction.
+
+The final app also launched successfully against an empty temporary home directory, without saved profiles or a Claude configuration. Ad-hoc bundle signature verification passed. The transient host file-open stall's cause is not known, so the release remains a prerelease with narrow same-Mac, two-account compatibility evidence.
