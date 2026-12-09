@@ -1,3 +1,7 @@
+> [!IMPORTANT]
+> **本仓库已归档，不再维护。**
+> 后续请改用 [**CCSwift**](https://github.com/a1024053774/CCSwift)（[产品页](https://a1024053774.github.io/CCSwift/)）：在 macOS 上分离切换 Claude Desktop 与 Claude Code (CLI) 账号，并在一张表里查看各账号的 5 小时与 7 天用量。
+
 # Claude Desktop Switcher
 
 基于 [Symbioose/claude-account-switcher](https://github.com/Symbioose/claude-account-switcher) 开发的 macOS 本地版本，新增 Claude 桌面登录切换与 Code 会话同步。原项目说明保留在 `docs/UPSTREAM_README.md`。
