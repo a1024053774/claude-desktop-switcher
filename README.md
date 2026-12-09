@@ -1,3 +1,7 @@
+> [!IMPORTANT]
+> **This repository is archived and no longer maintained.**
+> Replaced by [**CCSwift**](https://github.com/a1024053774/CCSwift) ([product page](https://a1024053774.github.io/CCSwift/)), which switches Claude Desktop and Claude Code (CLI) accounts separately on macOS with 5-hour and 7-day usage in one table.
+
 # Claude Desktop Switcher
 
 A native macOS menu-bar app for switching Claude desktop accounts while keeping local Code conversations available. Based on [Symbioose/claude-account-switcher](https://github.com/Symbioose/claude-account-switcher), with its Claude Code CLI and Codex CLI controls retained separately.
